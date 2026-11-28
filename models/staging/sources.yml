@@ -38,7 +38,7 @@ sources:
       - name: weather
         description: NOAA GHCN-Daily CSV for San Gabriel Dam USC00047779.
       - name: river
-        description: USGS NWIS daily discharge (00060) and gage height (00065) at 11085000.
+        description: USGS Water Data (OGC API) daily discharge (00060) and gage height (00065) at 11085000.
       - name: gw_stations
         description: CA DWR stations in Bulletin-118 basin San Gabriel Valley (80 wells).
       - name: gw_measurements

@@ -47,7 +47,7 @@ LACOUNTY_ARCGIS_ORG = "RmCCgQtiZLDCtblq"
 # Restaurant/market inspections — download whole CSV, filter FACILITY CITY == CITY_NAME
 RESTAURANT_INSPECTIONS_ITEM = "19b6607ac82c4512b10811870975dbdc"  # VERIFIED
 
-# --- Federal: EPA AQS bulk (keyless), NOAA GHCN, USGS NWIS + FDSN ---
+# --- Federal: EPA AQS bulk (keyless), NOAA GHCN, USGS Water Data + FDSN ---
 AQS_STATE = "06"
 AQS_COUNTY = "037"
 # Site Num as it appears in AirData daily files (county 037). Verified against 2025 zips.

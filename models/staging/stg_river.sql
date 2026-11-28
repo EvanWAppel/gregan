@@ -1,4 +1,4 @@
--- USGS 11085000 San Gabriel R bl Santa Fe Dam. obs_date is an ISO timestamp.
+-- USGS 11085000 San Gabriel R bl Santa Fe Dam. obs_date is an ISO date (legacy NWIS sent a timestamp; left(…, 10) takes either).
 
 with source as (
     select * from {{ source('raw', 'river') }}
