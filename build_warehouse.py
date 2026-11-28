@@ -247,37 +247,46 @@ def fetch_aqs_year(
 
 
 # --------------------------------------------------------------------------- #
-# USGS NWIS daily values + FDSN earthquakes                                    #
+# USGS Water Data daily values + FDSN earthquakes                              #
 # --------------------------------------------------------------------------- #
-def usgs_nwis_dv_url(site: str, param: str, start: str, end: str) -> str:
-    """USGS NWIS daily-values JSON for one site + parameter over a date range."""
+def usgs_daily_url(site: str, param: str, start: str, end: str) -> str:
+    """USGS Water Data OGC API daily means for one site + parameter over a date range.
+
+    Replaces legacy ``nwis.waterservices.usgs.gov/nwis/dv`` (which stopped answering
+    in Nov 2026). ``statistic_id=00003`` is the daily mean, what legacy dv served.
+    """
     return (
-        "https://nwis.waterservices.usgs.gov/nwis/dv/?format=json"
-        f"&sites={site}&parameterCd={param}"
-        f"&startDT={start}&endDT={end}"
+        "https://api.waterdata.usgs.gov/ogcapi/v0/collections/daily/items?f=json"
+        f"&monitoring_location_id=USGS-{site}&parameter_code={param}"
+        f"&statistic_id=00003&time={start}/{end}"
+        "&properties=time,value&skipGeometry=true&limit=50000"
     )
 
 
 def fetch_usgs_dv(site: str, param: str, start: str, end: str) -> pd.DataFrame:
-    """USGS daily values -> DataFrame[obs_date, value]. Drops -999999 sentinels."""
-    url = usgs_nwis_dv_url(site, param, start, end)
-    log.info("USGS NWIS fetch %s param %s (%s..%s)", site, param, start, end)
-    resp = requests.get(
-        url, timeout=SODA_TIMEOUT, headers={"User-Agent": "gregan/0.1 (glendora open-data)"}
-    )
-    resp.raise_for_status()
-    series = resp.json()["value"]["timeSeries"]
-    if not series:
-        raise ValueError(f"USGS NWIS returned no series for {site}/{param}")
-    values = series[0]["values"][0]["value"]
-    df = pd.DataFrame(values)[["dateTime", "value"]].rename(
-        columns={"dateTime": "obs_date"}
-    )
-    df = df[df["value"].astype(str) != "-999999"]
+    """USGS daily values -> DataFrame[obs_date, value]. Follows ``next`` links.
+
+    Drops null values and legacy -999999 sentinels.
+    """
+    url: str | None = usgs_daily_url(site, param, start, end)
+    log.info("USGS daily fetch %s param %s (%s..%s)", site, param, start, end)
+    rows: list[dict] = []
+    while url:
+        resp = requests.get(
+            url, timeout=SODA_TIMEOUT, headers={"User-Agent": "gregan/0.1 (glendora open-data)"}
+        )
+        resp.raise_for_status()
+        page = resp.json()
+        rows.extend(f["properties"] for f in page["features"])
+        url = next((ln["href"] for ln in page["links"] if ln["rel"] == "next"), None)
+    if not rows:
+        raise ValueError(f"USGS daily API returned no series for {site}/{param}")
+    df = pd.DataFrame(rows)[["time", "value"]].rename(columns={"time": "obs_date"})
+    df = df[df["value"].notna() & (df["value"].astype(str) != "-999999")]
     if df.empty:
-        raise ValueError(f"USGS NWIS returned no real values for {site}/{param}")
+        raise ValueError(f"USGS daily API returned no real values for {site}/{param}")
     log.info("  USGS %s/%s: %d daily rows", site, param, len(df))
-    return df
+    return df.reset_index(drop=True)
 
 
 def earthquake_query_url(bbox: dict, start: str) -> str:

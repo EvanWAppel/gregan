@@ -22,45 +22,69 @@ FAKE_CENSUS_KEY = "FAKE-TEST-KEY-not-real"
 
 
 # --------------------------------------------------------------------------- #
-# USGS NWIS daily values                                                       #
+# USGS Water Data OGC API — daily values                                      #
 # --------------------------------------------------------------------------- #
-def _nwis_payload(values: list[dict]) -> dict:
-    return {"value": {"timeSeries": [{"values": [{"value": values}]}]}}
+def _daily_payload(values: list[dict], next_url: str | None = None) -> dict:
+    """An OGC API ``daily/items`` GeoJSON page, optionally with a ``next`` link."""
+    links = [{"rel": "self", "href": "https://example.test/self"}]
+    if next_url:
+        links.append({"rel": "next", "href": next_url})
+    return {
+        "type": "FeatureCollection",
+        "features": [{"type": "Feature", "properties": v} for v in values],
+        "numberReturned": len(values),
+        "links": links,
+    }
 
 
-def test_fetch_usgs_dv_happy_path_drops_sentinels(fake_http):
+def test_fetch_usgs_dv_happy_path_drops_missing_values(fake_http):
     calls = fake_http(
-        json_body=_nwis_payload(
+        json_body=_daily_payload(
             [
-                {"dateTime": "2025-01-01T00:00:00.000", "value": "12.5", "qualifiers": ["A"]},
-                {"dateTime": "2025-01-02T00:00:00.000", "value": "-999999", "qualifiers": ["A"]},
-                {"dateTime": "2025-01-03T00:00:00.000", "value": "9.0", "qualifiers": ["P"]},
+                {"time": "2025-01-01", "value": "12.5"},
+                {"time": "2025-01-02", "value": None},
+                {"time": "2025-01-03", "value": "-999999"},
+                {"time": "2025-01-04", "value": "9.0"},
             ]
         )
     )
 
-    df = bw.fetch_usgs_dv("11085000", "00060", "2025-01-01", "2025-01-03")
+    df = bw.fetch_usgs_dv("11085000", "00060", "2025-01-01", "2025-01-04")
 
     assert list(df.columns) == ["obs_date", "value"]
+    assert list(df["obs_date"]) == ["2025-01-01", "2025-01-04"]
     assert list(df["value"]) == ["12.5", "9.0"]
     assert len(calls) == 1
-    assert calls[0]["url"] == bw.usgs_nwis_dv_url(
-        "11085000", "00060", "2025-01-01", "2025-01-03"
+    assert calls[0]["url"] == bw.usgs_daily_url(
+        "11085000", "00060", "2025-01-01", "2025-01-04"
     )
 
 
+def test_fetch_usgs_dv_follows_next_links(fake_http):
+    calls = fake_http(
+        json_pages=[
+            _daily_payload(
+                [{"time": "2025-01-01", "value": "1.0"}],
+                next_url="https://api.waterdata.usgs.gov/next-page",
+            ),
+            _daily_payload([{"time": "2025-01-02", "value": "2.0"}]),
+        ]
+    )
+
+    df = bw.fetch_usgs_dv("11085000", "00060", "2025-01-01", "2025-01-02")
+
+    assert list(df["value"]) == ["1.0", "2.0"]
+    assert [c["url"] for c in calls][1] == "https://api.waterdata.usgs.gov/next-page"
+
+
 def test_fetch_usgs_dv_no_series_raises(fake_http):
-    fake_http(json_body={"value": {"timeSeries": []}})
+    fake_http(json_body=_daily_payload([]))
     with pytest.raises(ValueError, match="no series"):
         bw.fetch_usgs_dv("11085000", "00060", "2025-01-01", "2025-01-03")
 
 
-def test_fetch_usgs_dv_only_sentinels_raises(fake_http):
-    fake_http(
-        json_body=_nwis_payload(
-            [{"dateTime": "2025-01-01T00:00:00.000", "value": "-999999"}]
-        )
-    )
+def test_fetch_usgs_dv_only_missing_values_raises(fake_http):
+    fake_http(json_body=_daily_payload([{"time": "2025-01-01", "value": None}]))
     with pytest.raises(ValueError, match="no real values"):
         bw.fetch_usgs_dv("11085000", "00060", "2025-01-01", "2025-01-03")
 
