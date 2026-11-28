@@ -80,7 +80,8 @@ class FakeResponse:
 def fake_http(monkeypatch: pytest.MonkeyPatch) -> Callable[..., list[dict]]:
     """Stub ``requests.get`` with one canned response; returns the list of recorded calls.
 
-    Pass exactly one body: ``json_body`` (serialised), ``text`` or raw ``content``.
+    Pass exactly one body: ``json_body`` (serialised), ``text`` or raw ``content``,
+    or ``json_pages`` — a list of JSON bodies served one per call, in order.
     A ``status_code`` >= 400 makes ``raise_for_status`` raise ``requests.HTTPError``.
     """
 
@@ -89,6 +90,7 @@ def fake_http(monkeypatch: pytest.MonkeyPatch) -> Callable[..., list[dict]]:
         json_body: Any = None,
         text: str | None = None,
         content: bytes | None = None,
+        json_pages: list[Any] | None = None,
         status_code: int = 200,
     ) -> list[dict]:
         if json_body is not None:
@@ -101,6 +103,9 @@ def fake_http(monkeypatch: pytest.MonkeyPatch) -> Callable[..., list[dict]]:
 
         def _get(url: str, **kwargs: Any) -> FakeResponse:
             calls.append({"url": url, **kwargs})
+            if json_pages is not None:
+                page = json.dumps(json_pages[len(calls) - 1]).encode("utf-8")
+                return FakeResponse(content=page, status_code=status_code, url=url)
             return FakeResponse(content=body, status_code=status_code, url=url)
 
         monkeypatch.setattr(requests, "get", _get)

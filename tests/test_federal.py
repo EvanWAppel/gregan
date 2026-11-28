@@ -14,12 +14,15 @@ def test_noaa_ghcn_url():
     assert "global-historical-climatology-network-daily" in bw.noaa_ghcn_url("X")
 
 
-def test_usgs_nwis_dv_url():
-    url = bw.usgs_nwis_dv_url("11085000", "00060", "1970-01-01", "2026-01-01")
-    assert url.startswith("https://nwis.waterservices.usgs.gov/nwis/dv/")
-    assert "sites=11085000" in url
-    assert "parameterCd=00060" in url
-    assert "startDT=1970-01-01" in url
+def test_usgs_daily_url():
+    url = bw.usgs_daily_url("11085000", "00060", "1970-01-01", "2026-01-01")
+    assert url.startswith(
+        "https://api.waterdata.usgs.gov/ogcapi/v0/collections/daily/items?"
+    )
+    assert "monitoring_location_id=USGS-11085000" in url
+    assert "parameter_code=00060" in url
+    assert "statistic_id=00003" in url  # daily mean, as legacy NWIS dv served
+    assert "time=1970-01-01/2026-01-01" in url
 
 
 def test_aqs_daily_url():

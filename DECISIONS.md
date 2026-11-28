@@ -164,3 +164,18 @@ Docker image. Metric registry starts empty.
   (`current_setting`, `getenv`, `duckdb_*`, `pragma_*` and others), and hiding the
   rejection text keeps schema detail out of a public page.
 - **Confirmed:** pending (drafted by Claude 2026-10-24, awaiting Evan's confirmation).
+
+## D14 — River gage moves from legacy NWIS to the USGS Water Data OGC API
+
+- **Chose:** fetch San Gabriel River daily discharge (site `11085000`, param `00060`)
+  from `api.waterdata.usgs.gov/ogcapi/v0/collections/daily/items` with
+  `statistic_id=00003` (daily mean, what legacy `dv` served), following `next` links.
+  `raw.river` keeps the same columns; `stg_river` is unchanged.
+- **Rejected:** staying on `nwis.waterservices.usgs.gov/nwis/dv` and re-running CI until
+  it answers.
+- **Why:** on 2026-11-28 the legacy endpoint stopped responding: TLS connects, then no
+  response arrives, even for a 4-week range. That broke every warehouse build (PR 21's
+  `page-smoke` CI job, and any Docker deploy). The new API returned the full 1970→2026
+  series (20,785 rows) in about 1.5s, and USGS is steering users to it. Gage height
+  (`00065`) still has no daily series at this site, as before.
+- **Confirmed:** Evan, 2026-11-28.
