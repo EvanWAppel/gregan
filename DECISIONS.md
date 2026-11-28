@@ -178,4 +178,4 @@ Docker image. Metric registry starts empty.
   `page-smoke` CI job, and any Docker deploy). The new API returned the full 1970→2026
   series (20,785 rows) in about 1.5s, and USGS is steering users to it. Gage height
   (`00065`) still has no daily series at this site, as before.
-- **Confirmed:** pending (drafted by Claude 2026-11-28, awaiting Evan's confirmation).
+- **Confirmed:** Evan, 2026-11-28.

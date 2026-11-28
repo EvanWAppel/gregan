@@ -77,6 +77,43 @@ def test_fetch_usgs_dv_follows_next_links(fake_http):
     assert [c["url"] for c in calls][1] == "https://api.waterdata.usgs.gov/next-page"
 
 
+def test_fetch_usgs_dv_repeated_next_link_raises(fake_http):
+    loop = "https://api.waterdata.usgs.gov/same-cursor"
+    page = _daily_payload([{"time": "2025-01-01", "value": "1.0"}], next_url=loop)
+    fake_http(json_pages=[page, page, page])
+    with pytest.raises(RuntimeError, match="repeated next link"):
+        bw.fetch_usgs_dv("11085000", "00060", "2025-01-01", "2025-01-02")
+
+
+def test_fetch_usgs_dv_page_cap_raises(fake_http, monkeypatch):
+    monkeypatch.setattr(bw, "USGS_MAX_PAGES", 2)
+    fake_http(
+        json_pages=[
+            _daily_payload(
+                [{"time": f"2025-01-0{i}", "value": "1.0"}],
+                next_url=f"https://api.waterdata.usgs.gov/page-{i + 1}",
+            )
+            for i in range(1, 4)
+        ]
+    )
+    with pytest.raises(RuntimeError, match="more than 2 pages"):
+        bw.fetch_usgs_dv("11085000", "00060", "2025-01-01", "2025-01-03")
+
+
+def test_fetch_usgs_dv_drops_numeric_sentinels(fake_http):
+    fake_http(
+        json_body=_daily_payload(
+            [
+                {"time": "2025-01-01", "value": 12.5},
+                {"time": "2025-01-02", "value": -999999.0},
+                {"time": "2025-01-03", "value": "-999999.00"},
+            ]
+        )
+    )
+    df = bw.fetch_usgs_dv("11085000", "00060", "2025-01-01", "2025-01-03")
+    assert list(df["obs_date"]) == ["2025-01-01"]
+
+
 def test_fetch_usgs_dv_no_series_raises(fake_http):
     fake_http(json_body=_daily_payload([]))
     with pytest.raises(ValueError, match="no series"):

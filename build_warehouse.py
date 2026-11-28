@@ -249,6 +249,11 @@ def fetch_aqs_year(
 # --------------------------------------------------------------------------- #
 # USGS Water Data daily values + FDSN earthquakes                              #
 # --------------------------------------------------------------------------- #
+# One page holds 50,000 days (~137 years), so a real fetch is one page; the cap
+# turns a misbehaving cursor into a loud failure instead of a hung build.
+USGS_MAX_PAGES = 50
+
+
 def usgs_daily_url(site: str, param: str, start: str, end: str) -> str:
     """USGS Water Data OGC API daily means for one site + parameter over a date range.
 
@@ -266,12 +271,21 @@ def usgs_daily_url(site: str, param: str, start: str, end: str) -> str:
 def fetch_usgs_dv(site: str, param: str, start: str, end: str) -> pd.DataFrame:
     """USGS daily values -> DataFrame[obs_date, value]. Follows ``next`` links.
 
-    Drops null values and legacy -999999 sentinels.
+    Drops null values and legacy -999999 sentinels. Raises on a repeated ``next``
+    link or more than ``USGS_MAX_PAGES`` pages rather than looping forever.
     """
     url: str | None = usgs_daily_url(site, param, start, end)
     log.info("USGS daily fetch %s param %s (%s..%s)", site, param, start, end)
     rows: list[dict] = []
+    seen: set[str] = set()
     while url:
+        if url in seen:
+            raise RuntimeError(f"USGS daily API sent a repeated next link: {url}")
+        if len(seen) >= USGS_MAX_PAGES:
+            raise RuntimeError(
+                f"USGS daily API paged more than {USGS_MAX_PAGES} pages for {site}/{param}"
+            )
+        seen.add(url)
         resp = requests.get(
             url, timeout=SODA_TIMEOUT, headers={"User-Agent": "gregan/0.1 (glendora open-data)"}
         )
@@ -282,7 +296,8 @@ def fetch_usgs_dv(site: str, param: str, start: str, end: str) -> pd.DataFrame:
     if not rows:
         raise ValueError(f"USGS daily API returned no series for {site}/{param}")
     df = pd.DataFrame(rows)[["time", "value"]].rename(columns={"time": "obs_date"})
-    df = df[df["value"].notna() & (df["value"].astype(str) != "-999999")]
+    numeric = pd.to_numeric(df["value"], errors="coerce")
+    df = df[df["value"].notna() & (numeric != -999999)]
     if df.empty:
         raise ValueError(f"USGS daily API returned no real values for {site}/{param}")
     log.info("  USGS %s/%s: %d daily rows", site, param, len(df))
